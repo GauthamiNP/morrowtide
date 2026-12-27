@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Morrowtide</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top"><div>
+  <div class="brand">
+    <svg viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="10" fill="#0d9488"/><circle cx="27" cy="13" r="4.5" fill="#f59e0b"/><path d="M5 25c5 0 5-6 10-6s5 6 10 6 5-6 10-6" fill="none" stroke="#f8fafc" stroke-width="3" stroke-linecap="round"/><path d="M5 32c5 0 5-4 10-4s5 4 10 4 5-4 10-4" fill="none" stroke="#f8fafc" stroke-width="2" stroke-linecap="round" opacity=".6"/></svg>
+    <div><b>Morrowtide</b><small>Forecast tomorrow. Plan smarter today.</small></div>
+  </div>
+  <label>Sales data <select id="dataset"></select></label>
+  <button class="main" id="open">Upload your sales</button>
+</div></header>
+<main>
+  <section>
+    <h1 id="title">Loading</h1>
+    <p id="intro"></p>
+  </section>
+  <section class="card">
+    <div class="head">
+      <div class="bar">
+        <label>Model <select id="model"><option value="average">Average of the three</option><option value="arima">ARIMA</option><option value="prophet">Prophet (fastest)</option><option value="lstm">LSTM</option></select></label>
+        <button class="main" id="make">Run forecast</button>
+      </div>
+      <div class="bar">
+        <div class="seg" id="horizon" role="group" aria-label="Days to show"><button data-days="7">7 days</button><button data-days="14">14 days</button><button data-days="30">30 days</button></div>
+        <a class="btn" id="download" download>Download forecast</a>
+      </div>
+    </div>
+    <p class="note" id="makenote" role="status"></p>
+    <div class="head">
+      <div><h2>Sales and forecast</h2><p class="sub" style="margin:0">Units sold per day</p></div>
+      <div class="bar">
+        <label>Past sales <select id="range"><option value="60">Last 60 days</option><option value="180">Last 6 months</option><option value="365">Last year</option><option value="100000">All</option></select></label>
+        <label id="runbox">Saved forecast <select id="run"></select></label>
+      </div>
+    </div>
+    <div class="key"><span><i></i>Actual sales</span><span><i class="f"></i>Forecast</span><span><i class="b"></i>80% range, from past errors</span><span><i class="p"></i>Busiest day ahead</span></div>
+    <div class="plot" id="main"></div>
+  </section>
+  <section class="figs" id="figs">
+    <div><b id="total"></b><span id="totaltext"></span></div>
+    <div><b id="mean"></b><span>units on an average day</span></div>
+    <div><b id="peak"></b><span id="peakday"></span></div>
+    <div><b id="miss"></b><span id="misstext"></span></div>
+  </section>
+  <div class="two" id="tests">
+    <section class="card">
+      <h2>How far off each model was</h2>
+      <p class="sub" id="scoretext"></p>
+      <div id="scores"></div>
+    </section>
+    <section class="card">
+      <h2>The latest 30-day test</h2>
+      <p class="sub" id="checktext"></p>
+      <div class="key"><span><i></i>Actual sales</span><span><i class="f"></i>Forecast</span></div>
+      <div class="plot" id="check"></div>
+    </section>
+  </div>
+  <div class="two">
+    <section class="card">
+      <details open id="daysbox"><summary>Forecast for each day</summary>
+        <table><thead><tr><th>Date</th><th>Forecast</th><th>Low</th><th>High</th></tr></thead><tbody id="rows"></tbody></table>
+      </details>
+      <p id="nodays" class="sub" hidden>The daily numbers appear here after the first forecast.</p>
+    </section>
+    <section class="card" style="align-self:start">
+      <h2>Add a day of sales</h2>
+      <p class="sub">Or correct a day that is already stored</p>
+      <form class="bar" id="add">
+        <label>Date <input id="date" type="date" required></label>
+        <label>Units sold <input id="units" type="number" min="0" step="any" required style="width:9em"></label>
+        <button>Save sales</button>
+      </form>
+      <p class="note" id="addnote" role="status"></p>
+      <button id="remove" hidden>Delete this dataset</button>
+    </section>
+  </div>
+</main>
+<dialog id="dialog" aria-labelledby="uploadtitle">
+  <form id="upload">
+    <div><h2 id="uploadtitle">Upload your sales</h2>
+    <p class="sub" style="margin:0">A csv file with a <b>date</b> and a <b>units</b> column, covering at least 15 months. It stays on this computer.</p></div>
+    <label>File <input id="file" type="file" accept=".csv,.tsv,.txt,text/csv" required></label>
+    <label>Name <input id="name" maxlength="80" placeholder="My shop" required></label>
+    <label class="tick"><input id="us" type="checkbox" checked> These sales are in the US (use US holidays)</label>
+    <p class="note" id="uploadnote" role="status" style="margin:0"></p>
+    <div class="bar"><button class="main" id="send">Upload</button><button type="button" id="cancel">Cancel</button></div>
+  </form>
+</dialog>
+<script src="d3.min.js"></script>
+<script src="dashboard.js"></script>
+</body>
+</html>
