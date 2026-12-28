@@ -6,9 +6,11 @@ The database is one file, morrowtide.db, made from the csv files the first time 
     python database.py --reset   rebuild it from the csv files (uploads, added sales and runs are lost)
 """
 import os
+import shutil
 import sqlite3
 import sys
 from contextlib import contextmanager
+from contextvars import ContextVar
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -18,8 +20,11 @@ import forecasting as F
 
 HERE = Path(__file__).parent
 DB_PATH = Path(os.environ.get("MORROWTIDE_DB", HERE / "morrowtide.db"))
+VISITOR = ContextVar("visitor", default=None)  # the database of the visitor being served, if online
+MAX_VISITORS = 200
 SAMPLE, SAMPLE_NAME = 1, "Walmart food sales (sample)"
 VERSION = 2
+ONLINE = os.environ.get("MORROWTIDE_ONLINE") == "1"  # on a public web address; see README
 SCHEMA = """
 CREATE TABLE datasets (                     -- 1 is the Walmart sample; uploads follow
     id   INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -63,7 +68,7 @@ CREATE TABLE tests (                        -- forecasts of past days, next to w
 @contextmanager
 def connect(path=None):
     """A connection that saves on success, undoes everything on an error, and always closes."""
-    con = sqlite3.connect(path or DB_PATH, timeout=30)
+    con = sqlite3.connect(path or VISITOR.get() or DB_PATH, timeout=30)
     con.row_factory = sqlite3.Row
     con.execute("PRAGMA foreign_keys = ON")
     try:
@@ -71,6 +76,24 @@ def connect(path=None):
             yield con
     finally:
         con.close()
+
+
+def visitor_path(visitor, make):
+    """The database one visitor should use when the app is online.
+
+    Everyone reads the same one until they change something (make=True). Then they get a copy that
+    nobody else can see. Only the newest copies are kept, so the disk cannot fill up.
+    """
+    folder = Path(DB_PATH).parent / "visitors"
+    path = folder / f"{visitor}.db"
+    if not path.exists():
+        if not make:
+            return Path(DB_PATH)
+        folder.mkdir(exist_ok=True)
+        for old in sorted(folder.glob("*.db"), key=lambda p: p.stat().st_mtime)[:-(MAX_VISITORS - 1)]:
+            old.unlink(missing_ok=True)
+        shutil.copyfile(DB_PATH, path)
+    return path
 
 
 def create(path=None, folder=HERE):
@@ -86,8 +109,9 @@ def create(path=None, folder=HERE):
         tests = [pd.read_csv(folder / f) for f in ["backtest_results.csv", "holdout_results.csv"]]
         save_tests(con, SAMPLE, pd.concat(tests))
         future = pd.read_csv(folder / "future_results.csv", parse_dates=["date"])
-        future = future[future["model"] == F.AVERAGE].set_index("date")["forecast"]
-        save_run(con, SAMPLE, F.AVERAGE, future)
+        # Online, the slow models cannot be run, so their published forecasts are saved as well.
+        for model in ([*F.MEMBERS] if ONLINE else []) + [F.AVERAGE]:
+            save_run(con, SAMPLE, model, future[future["model"] == model].set_index("date")["forecast"])
     part.replace(path)
 
 

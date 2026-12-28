@@ -12,7 +12,7 @@ def client(fresh_db):
 
 
 def test_health_and_sales(client):
-    assert client.get("/api/health").json() == {"status": "ok", "datasets": 1}
+    assert client.get("/api/health").json() == {"status": "ok", "datasets": 1, "online": False}
     sales = client.get("/api/sales?days=3").json()
     assert [s["date"] for s in sales] == ["2016-05-20", "2016-05-21", "2016-05-22"]
 

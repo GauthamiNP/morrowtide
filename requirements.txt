@@ -1,13 +1,5 @@
-numpy==2.5.3
-pandas==3.0.5
-scipy==1.18.1
-statsmodels==0.15.0
-prophet==1.6.0
-joblib==1.6.0
-python-dateutil>=2.9
+-r requirements-online.txt
 matplotlib==3.11.2
-fastapi==0.169.1
-uvicorn==0.55.0
 # TensorFlow runs the LSTM. Newer versions do not support Intel Macs, so it is skipped there;
 # ARIMA and Prophet still work.
 tensorflow==2.22.1; sys_platform == "darwin" and platform_machine == "arm64"

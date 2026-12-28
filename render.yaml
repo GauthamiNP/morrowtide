@@ -1,0 +1,18 @@
+# Puts Morrowtide on Render's free plan. See "Put it online" in README.md.
+services:
+  - type: web
+    name: morrowtide
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements-online.txt
+    startCommand: python app.py
+    healthCheckPath: /api/health
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.13.7
+      - key: MORROWTIDE_ONLINE
+        value: "1"
+      - key: MORROWTIDE_WORKERS
+        value: "1"
+      - key: OPENBLAS_NUM_THREADS
+        value: "1"

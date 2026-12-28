@@ -4,7 +4,7 @@
 
 **Can we predict the next 30 days of demand based on historical data?**
 
-Morrowtide forecasts daily food sales for ten Walmart stores. It compares ARIMA, Prophet and an LSTM neural network on past months, and averages the three. You can also upload your own sales and forecast those. It has a dashboard, an API, a small database and tests, and runs entirely on your own computer.
+Morrowtide forecasts daily food sales for ten Walmart stores. It compares ARIMA, Prophet and an LSTM neural network on past months, and averages the three. You can also upload your own sales and forecast those. It has a dashboard, an API, a small database and tests, and runs on your own computer or on a free web host.
 
 ![The Morrowtide dashboard](dashboard.png)
 
@@ -104,7 +104,7 @@ curl -X POST "http://127.0.0.1:8000/api/datasets?name=My%20shop" \
 
 `model` is `average`, `arima`, `prophet`, `lstm`, `weekday-average` or `last-week`. `days` goes up to 30, because that is what was tested.
 
-The API has no login and only listens on your own computer. Add a login before you put it anywhere others can reach.
+The API has no login and only listens on your own computer. Do not open it to others as it is; use the online version below.
 
 ## Database
 
@@ -119,6 +119,19 @@ The API has no login and only listens on your own computer. Add a login before y
 | `tests` | Forecasts of past days next to the real sales |
 
 `python database.py` shows what is stored. `python database.py --reset` starts again from the csv files, which deletes your uploads, sales you added and forecasts you saved. A database from the first version is upgraded on the next start, and the old file is kept as `morrowtide.db.bak`.
+
+## Put it online
+
+`render.yaml` sets up an online version on [Render](https://render.com)'s free plan. After this file is in your repository, open `https://render.com/deploy?repo=https://github.com/GauthamiNP/morrowtide`, sign in and approve.
+
+It differs from the version on your computer, because the address is public and the server is small (512 MB of memory and a tenth of a processor):
+
+- **Each visitor has their own data.** Uploads, added sales and new forecasts go into a private copy, tied to a cookie in that browser.
+- **Nothing is kept for long.** The server sleeps after 15 quiet minutes and forgets all visitors' data. Waking up takes about a minute.
+- **Only Prophet can be run.** The saved ARIMA, LSTM and average forecasts of the sample can still be viewed.
+- Uploads are limited to 2 MB and five per visitor.
+
+The setting behind this is `MORROWTIDE_ONLINE=1`.
 
 ## Tests
 
@@ -148,6 +161,7 @@ They take about a minute. They check, among other things, that the holiday rules
 | `database.py` | The SQLite database |
 | `read_csv.py` | Reads and checks uploaded files |
 | `app.py` | The API, which also serves the dashboard |
+| `render.yaml`, `requirements-online.txt` | Settings for the online version |
 | `dashboard/` | The dashboard page and its chart library, [D3](https://d3js.org) |
 | `tests/` | Automated tests |
 | `prepare_data.py` | Rebuilds `foods_daily.csv` from the source |
