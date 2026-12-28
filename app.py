@@ -2,8 +2,12 @@
 
     python app.py      then open http://127.0.0.1:8000 (dashboard) or /docs (try the API)
 
-It listens on this computer only and has no login, so do not put it on the open internet as is.
+It listens on this computer only and has no login. With MORROWTIDE_ONLINE=1 it can be put on the
+internet: each visitor then gets a private copy of the data, and only the fast models can be run.
 """
+import os
+import re
+import secrets
 import threading
 from contextlib import asynccontextmanager
 from datetime import date
@@ -15,6 +19,8 @@ from fastapi import FastAPI, HTTPException, Query, Request, Response
 from fastapi.concurrency import run_in_threadpool
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
+from starlette.datastructures import MutableHeaders
+from starlette.requests import cookie_parser
 
 import database as db
 import forecasting as F
@@ -59,8 +65,43 @@ app = FastAPI(title="Morrowtide", version="1.0.0", lifespan=lifespan,
               description="Forecasts daily demand for the next 30 days from past sales.")
 one_at_a_time = threading.Lock()  # a forecast uses every core, so a second one has to wait
 
+ONLINE = db.ONLINE
+# A free server has 512 MB of memory and a tenth of a processor. TensorFlow does not fit, and one
+# ARIMA fit would take minutes.
+FAST = {Model.prophet, Model.weekday_average, Model.last_week}
+MAX_MB = 2 if ONLINE else 20
+MAX_UPLOADS = 5  # per visitor, online only
 
-MAX_BYTES = 20_000_000
+
+class PrivateCopies:
+    """Online, give each browser a random cookie, and serve it from its own copy of the database."""
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http":
+            return await self.app(scope, receive, send)
+        cookies = cookie_parser(dict(scope["headers"]).get(b"cookie", b"").decode("latin-1"))
+        known = cookies.get("visitor", "")
+        visitor = known if re.fullmatch(r"[0-9a-f]{32}", known) else secrets.token_hex(16)
+
+        async def send_with_cookie(message):
+            if message["type"] == "http.response.start" and visitor != known:
+                MutableHeaders(scope=message).append(
+                    "Set-Cookie", f"visitor={visitor}; Path=/; HttpOnly; Secure; SameSite=Lax")
+            await send(message)
+
+        changes = scope["method"] not in ("GET", "HEAD", "OPTIONS")
+        token = db.VISITOR.set(db.visitor_path(visitor, make=changes))
+        try:
+            await self.app(scope, receive, send_with_cookie)
+        finally:
+            db.VISITOR.reset(token)
+
+
+if ONLINE:
+    app.add_middleware(PrivateCopies)
 Dataset = Annotated[int, Query(description="1 is the Walmart sample")]
 
 
@@ -74,7 +115,7 @@ def find_dataset(con, dataset):
 @app.get("/api/health")
 def health():
     with db.connect() as con:
-        return {"status": "ok", "datasets": len(db.get_datasets(con))}
+        return {"status": "ok", "datasets": len(db.get_datasets(con)), "online": ONLINE}
 
 
 @app.get("/api/datasets")
@@ -93,8 +134,8 @@ async def upload(request: Request, name: Annotated[str, Query(min_length=1, max_
     data = bytearray()
     async for chunk in request.stream():
         data += chunk
-        if len(data) > MAX_BYTES:
-            raise HTTPException(413, "The file is larger than 20 MB. Add the sales up by day first.")
+        if len(data) > MAX_MB * 1_000_000:
+            raise HTTPException(413, f"The file is larger than {MAX_MB} MB. Add the sales up by day first.")
     return await run_in_threadpool(store_upload, bytes(data), name.strip() or "My sales", us)
 
 
@@ -111,6 +152,8 @@ def store_upload(data, name, us):
     except ValueError as e:
         raise HTTPException(422, str(e))
     with db.connect() as con:
+        if ONLINE and len(db.get_datasets(con)) > MAX_UPLOADS:
+            raise HTTPException(409, f"You can keep {MAX_UPLOADS} uploads here. Delete one first.")
         return {**find_dataset(con, db.add_dataset(con, name, units, us)), "notes": notes}
 
 
@@ -148,21 +191,31 @@ def add_sales(rows: Annotated[list[Sale], Field(min_length=1, max_length=10_000)
         raise HTTPException(422, str(e))
 
 
+def check_model(model):
+    if ONLINE and model not in FAST:
+        raise HTTPException(503, f"{NAMES[model]} is too heavy for this free server. "
+                                 "Run Morrowtide on your own computer to use it.")
+
+
 def with_models(work, *args):
     """Run slow model work, one request at a time, and explain a missing TensorFlow."""
+    if not one_at_a_time.acquire(timeout=20 if ONLINE else -1):
+        raise HTTPException(503, "Someone else is running a forecast. Please try again in a minute.")
     try:
-        with one_at_a_time:
-            return work(*args)
+        return work(*args)
     except ModuleNotFoundError as e:
         if e.name not in ("keras", "tensorflow"):
             raise
         raise HTTPException(503, "This model needs TensorFlow, which is not installed here. "
                                  "ARIMA and Prophet work without it.")
+    finally:
+        one_at_a_time.release()
 
 
 @app.post("/api/tests")
 def test_model(request: ModelRequest):
     """Test a model on past months of a dataset. A new forecast does this by itself the first time."""
+    check_model(request.model)
     name = NAMES[request.model]
     with db.connect() as con:
         us, units = find_dataset(con, request.dataset)["us"], db.get_units(con, request.dataset)
@@ -179,6 +232,7 @@ def run_forecast(request: ForecastRequest):
 
     The 80% range comes from past tests, so a model without any on this dataset is tested first.
     """
+    check_model(request.model)
     name = NAMES[request.model]
     with db.connect() as con:
         us, units = find_dataset(con, request.dataset)["us"], db.get_units(con, request.dataset)
@@ -260,5 +314,8 @@ app.mount("/", StaticFiles(directory=db.HERE / "dashboard", html=True))
 
 if __name__ == "__main__":
     import uvicorn
-    print("Dashboard: http://127.0.0.1:8000    API: http://127.0.0.1:8000/docs")
-    uvicorn.run(app, host="127.0.0.1", port=8000, log_level="warning")
+    if ONLINE:
+        uvicorn.run(app, host="0.0.0.0", port=int(os.environ.get("PORT", 8000)))
+    else:
+        print("Dashboard: http://127.0.0.1:8000    API: http://127.0.0.1:8000/docs")
+        uvicorn.run(app, host="127.0.0.1", port=8000, log_level="warning")

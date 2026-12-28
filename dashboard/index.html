@@ -19,6 +19,7 @@
   <section>
     <h1 id="title">Loading</h1>
     <p id="intro"></p>
+    <p id="onlinenote" class="sub" style="margin:8px 0 0" hidden>This free online version runs new forecasts with Prophet only. ARIMA, LSTM and the average are under Saved forecast for the sample, and can be run in the version on your own computer.</p>
   </section>
   <section class="card">
     <div class="head">
@@ -84,7 +85,7 @@
 <dialog id="dialog" aria-labelledby="uploadtitle">
   <form id="upload">
     <div><h2 id="uploadtitle">Upload your sales</h2>
-    <p class="sub" style="margin:0">A csv file with a <b>date</b> and a <b>units</b> column, covering at least 15 months. It stays on this computer.</p></div>
+    <p class="sub" style="margin:0">A csv file with a <b>date</b> and a <b>units</b> column, covering at least 15 months. <span id="where">It stays on this computer.</span></p></div>
     <label>File <input id="file" type="file" accept=".csv,.tsv,.txt,text/csv" required></label>
     <label>Name <input id="name" maxlength="80" placeholder="My shop" required></label>
     <label class="tick"><input id="us" type="checkbox" checked> These sales are in the US (use US holidays)</label>

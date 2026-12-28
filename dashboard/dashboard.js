@@ -4,7 +4,7 @@ const short = d3.utcFormat('%-d %b'), long = d3.utcFormat('%-d %B %Y'), withDay 
 const MODELS = {average: 'Average of the three', arima: 'ARIMA', prophet: 'Prophet', lstm: 'LSTM',
   'weekday-average': '4-week weekday average', 'last-week': 'Last week repeated'};
 const slug = (name) => Object.keys(MODELS).find((k) => MODELS[k] === name);
-let datasets = [], data = null, sales = [], run = null, scores = [], check = [], horizon = 30;
+let datasets = [], data = null, sales = [], run = null, scores = [], check = [], horizon = 30, online = false;
 
 async function api(path, options) {
   const r = await fetch('/api/' + path, options);
@@ -168,9 +168,19 @@ $('upload').onsubmit = async (e) => {
     const d = await api('datasets?' + new URLSearchParams({name: $('name').value, us: $('us').checked}),
       {method: 'POST', headers: {'Content-Type': 'text/csv'}, body: $('file').files[0]});
     await openDataset(d.id); $('dialog').close(); $('upload').reset();
-    note('makenote', ['Your sales are stored on this computer.', ...d.notes].join(' '));
+    note('makenote', [online ? 'Only you can see these sales, and they are deleted when this free server restarts.' : 'Your sales are stored on this computer.', ...d.notes].join(' '));
   } catch (err) { note('uploadnote', err.message, true); }
   $('send').disabled = false;
 };
-openDataset(1).then(() => new ResizeObserver(draw).observe($('main')))
+/** On the web, offer only the models the server can run, and say what happens to people's data. */
+async function start() {
+  online = (await api('health')).online;
+  if (online) {
+    for (const o of [...$('model').options]) if (o.value !== 'prophet') o.remove();
+    $('where').textContent = 'Only you can see it. It is deleted when this free server restarts, which can be after 15 quiet minutes, so download what you want to keep.';
+    $('onlinenote').hidden = false;
+  }
+  await openDataset(1);
+}
+start().then(() => new ResizeObserver(draw).observe($('main')))
   .catch((err) => { $('title').textContent = 'The dashboard could not load its data'; $('intro').textContent = err.message; });

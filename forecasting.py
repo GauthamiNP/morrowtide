@@ -223,7 +223,8 @@ def run(units, origins, names, us=True, order=ARIMA_ORDER, n_jobs=None):
     # Slow models first, so the workers finish together.
     jobs = [(n, o) for n in sorted(names, key=lambda n: n not in ("LSTM", "ARIMA"))
             for o in origins]
-    out = Parallel(n_jobs=n_jobs or min(4, os.cpu_count() or 1), inner_max_num_threads=1)(
+    n_jobs = n_jobs or int(os.environ.get("MORROWTIDE_WORKERS", min(4, os.cpu_count() or 1)))
+    out = Parallel(n_jobs=n_jobs, inner_max_num_threads=1)(
         delayed(_one)(units, us, order, n, o) for n, o in jobs)
     return pd.concat(out, ignore_index=True)
 
